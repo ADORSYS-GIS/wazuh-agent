@@ -36,6 +36,8 @@ jobs:
   scan:
     name: SonarQube Scan
     needs: test
+    # Dependabot PRs get read-only secrets, so the Sonar tokens are empty.
+    if: github.actor != 'dependabot[bot]'
     uses: ADORSYS-GIS/adorsys-ci-cd-templates/.github/workflows/sonarqube.yml@8617a17cfc5f5a8897c2a3806bb543c20b4b57e0 # main
     with:
       project-key: wazuh-agent
