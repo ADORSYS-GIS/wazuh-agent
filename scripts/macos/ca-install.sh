@@ -14,7 +14,9 @@
 #   * Retired CAs (old AdORSYS block-page root, previous company roots) are
 #     removed by FINGERPRINT/SUBJECT (via their SHA-1 hash), not by label, so
 #     they are always cleaned up even if installed under a different name.
-#   * Idempotent: re-running is a no-op when the pinned CA is already present.
+#   * Idempotent: re-running is a no-op when the pinned CA is already present
+#     AND trusted. A CA that is present without trust (an earlier run imported
+#     it but could not set trust) is repaired, not skipped.
 #
 # Requirements:
 #   - macOS
@@ -214,14 +216,29 @@ trust_cert() {
   return 1
 }
 
+# -----------------------------------------------------------------------------
+# Trust check
+#
+# Presence in the keychain is not trust. `security import` only stores the
+# certificate; browsers keep rejecting it until admin trust settings exist.
+# `security verify-cert` evaluates the certificate the way TLS clients do and
+# exits 0 only when the root is trusted. -L keeps the evaluation offline.
+# -----------------------------------------------------------------------------
+is_trusted() {
+  security verify-cert -c "$1" -p ssl -L >/dev/null 2>&1
+}
+
 info "Installing into system keychain (${KEYCHAIN})..."
 
 keychain_scan
 
-if [[ "${PINNED_FOUND}" -eq 1 ]] ; then
-  info "Company Root CA already present in system keychain ✔"
+if [[ "${PINNED_FOUND}" -eq 1 ]] && is_trusted "${CA_FILE}"; then
+  info "Company Root CA already present and trusted in system keychain ✔"
 else
-  if ! security import "${CA_FILE}" -k "${KEYCHAIN}" -t cert >/dev/null 2>&1; then
+  if [[ "${PINNED_FOUND}" -eq 1 ]] ; then
+    warn "Company Root CA is in the keychain but not trusted. Repairing trust..."
+    info "macOS will ask for your password or Touch ID to confirm."
+  elif ! security import "${CA_FILE}" -k "${KEYCHAIN}" -t cert >/dev/null 2>&1; then
     die "Failed to import certificate into system keychain. Run with sudo."
   fi
 
@@ -261,10 +278,24 @@ fi
 # -----------------------------------------------------------------------------
 keychain_scan
 
-if [[ "${PINNED_FOUND}" -eq 1 ]] ; then
-  info "Verified in system keychain (fingerprint match) ✔"
-else
+if [[ "${PINNED_FOUND}" -ne 1 ]] ; then
   die "Verification failed: pinned CA not found in system keychain"
 fi
+info "Verified in system keychain (fingerprint match) ✔"
+
+# trustd applies new trust settings asynchronously, so allow it a few seconds.
+trust_ok=0
+for _ in 1 2 3 4 5; do
+  if is_trusted "${CA_FILE}"; then
+    trust_ok=1
+    break
+  fi
+  sleep 1
+done
+if [[ "${trust_ok}" -ne 1 ]] ; then
+  die "Verification failed: the Company Root CA is in the keychain but macOS does not trust it.
+       Run  sudo bash ca-install.sh  from Terminal.app and confirm the macOS dialog."
+fi
+info "Verified as trusted root ✔"
 
 info "Company Root CA installed successfully ✔"
