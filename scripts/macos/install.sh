@@ -159,9 +159,10 @@ config() {
                 info_message "active-response logs already being monitored in $OSSEC_CONF_PATH"
             fi
 
-    # Enrollment group + SCA policies pushed from the manager
+    # Enrollment group + manager-pushed SCA policies and logcollector commands
     configure_enrollment_group "$OSSEC_CONF_PATH" "$WAZUH_AGENT_GROUP"
     enable_sca_remote_commands "$(dirname "$OSSEC_CONF_PATH")/local_internal_options.conf"
+    enable_logcollector_remote_commands "$(dirname "$OSSEC_CONF_PATH")/local_internal_options.conf"
 
     # Download logo
     if [ ! -d "$LOGO_PATH" ]; then

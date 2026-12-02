@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Bug Fixes
 
 * **macos:** repair a company root CA that is installed but not trusted ([#300](https://github.com/ADORSYS-GIS/wazuh-agent/pull/300))
+* **agent:** enable `logcollector.remote_commands=1` in `local_internal_options.conf` across Linux, macOS, and Windows install scripts so centralized manager `agent.conf` command collectors are accepted
 
 ### Chores & Dependency Updates
 
