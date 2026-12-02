@@ -384,19 +384,104 @@ else
     fi
 fi
 
-# Step 9: Install NetBird client (if requested)
-if [ "$INSTALL_NETBIRD" = "TRUE" ]; then
+# Verify that both the NetBird CLI and macOS UI app are present. On macOS the
+# UI ships as an app bundle in /Applications (there is no netbird-ui command).
+verify_netbird_install() {
+    if ! command_exists netbird; then
+        error_exit "NetBird CLI installation failed: 'netbird' was not found."
+    fi
+    if [ ! -d "/Applications/NetBird UI.app" ]; then
+        error_exit "NetBird UI installation failed: /Applications/NetBird UI.app is missing."
+    fi
+    success_message "NetBird CLI and UI are installed."
+}
+
+# Install just the UI app bundle when the NetBird CLI already exists. Upstream's
+# installer refuses to run over an existing install, so fetch the signed
+# netbird-ui_<version>_darwin_<arch>_signed.zip directly from GitHub releases.
+install_netbird_ui_macos() {
+    info_message "NetBird CLI detected; installing the NetBird UI app..."
+
+    version=$(netbird version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
+    if [ -z "$version" ]; then
+        version=$(curl -fsSL --proto '=https' --tlsv1.2 https://api.github.com/repos/netbirdio/netbird/releases/latest \
+            | grep -oE '"tag_name": *"v?[0-9]+\.[0-9]+\.[0-9]+"' | head -n 1 \
+            | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
+    fi
+    if [ -z "$version" ]; then
+        error_exit "Could not determine the NetBird version to download the UI for."
+    fi
+
+    case "$(uname -m)" in
+        x86_64) arch="amd64" ;;
+        arm64|aarch64) arch="arm64" ;;
+        *) error_exit "Unsupported macOS architecture for NetBird UI: $(uname -m)" ;;
+    esac
+
+    zip_name="netbird-ui_${version}_darwin_${arch}_signed.zip"
+    url="https://github.com/netbirdio/netbird/releases/download/v${version}/${zip_name}"
+    workdir=$(mktemp -d)
+
+    info_message "Downloading NetBird UI v${version} (${arch})..."
+    if ! curl -fsSL --proto '=https' --tlsv1.2 -o "$workdir/$zip_name" "$url"; then
+        rm -rf "$workdir"
+        error_exit "Failed to download the NetBird UI from $url"
+    fi
+
+    if ! unzip -q -o "$workdir/$zip_name" -d "$workdir"; then
+        rm -rf "$workdir"
+        error_exit "Failed to extract the NetBird UI archive."
+    fi
+
+    app_src=""
+    for candidate in "$workdir/netbird_ui_darwin" "$workdir/netbird_ui_darwin_${arch}"; do
+        if [ -d "$candidate" ]; then
+            app_src="$candidate"
+            break
+        fi
+    done
+    if [ -z "$app_src" ]; then
+        rm -rf "$workdir"
+        error_exit "Unexpected NetBird UI archive layout."
+    fi
+
+    # Verify the Apple code signature before replacing anything in /Applications
+    # (we are about to run mv as root).
+    if ! codesign --verify --deep --strict "$app_src"; then
+        rm -rf "$workdir"
+        error_exit "Code signature verification failed for the downloaded NetBird UI app."
+    fi
+
+    maybe_sudo rm -rf "/Applications/NetBird UI.app"
+    if ! maybe_sudo mv "$app_src" "/Applications/NetBird UI.app"; then
+        rm -rf "$workdir"
+        error_exit "Failed to install /Applications/NetBird UI.app"
+    fi
+    rm -rf "$workdir"
+    success_message "NetBird UI app installed."
+}
+
+# Step 9: Install NetBird client (if requested), or repair an existing CLI-only
+# install so machines that already had NetBird receive the UI app as well.
+if [ "$INSTALL_NETBIRD" = "TRUE" ] || command_exists netbird; then
     info_message "Installing NetBird client..."
-    if command_exists netbird; then
-        success_message "NetBird client is already installed."
+    if command_exists netbird && [ -d "/Applications/NetBird UI.app" ]; then
+        success_message "NetBird client and UI are already installed."
     else
-        if ! download_file "https://pkgs.netbird.io/install.sh" "$TMP_FOLDER/netbird-install.sh" "NetBird install script"; then
-            error_exit "Failed to download NetBird install script"
+        if command_exists netbird; then
+            install_netbird_ui_macos
+        else
+            # The binary installer ships both the CLI and the signed NetBird UI
+            # app (/Applications/NetBird UI.app); keep SKIP_UI_APP=false so it
+            # is never omitted because of a stray environment variable.
+            if ! download_file "https://pkgs.netbird.io/install.sh" "$TMP_FOLDER/netbird-install.sh" "NetBird install script"; then
+                error_exit "Failed to download NetBird install script"
+            fi
+            if ! env USE_BIN_INSTALL=true SKIP_UI_APP=false sh "$TMP_FOLDER/netbird-install.sh" < /dev/null; then
+                error_exit "Failed to install NetBird client"
+            fi
         fi
-        if ! env USE_BIN_INSTALL=true sh "$TMP_FOLDER/netbird-install.sh" < /dev/null; then
-            error_exit "Failed to install NetBird client"
-        fi
-        success_message "NetBird client installed successfully."
+        verify_netbird_install
     fi
 fi
 
