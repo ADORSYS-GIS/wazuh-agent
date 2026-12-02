@@ -3,7 +3,7 @@
 set -eu
 
 # Repository ref
-WAZUH_AGENT_REPO_VERSION=${WAZUH_AGENT_REPO_VERSION:-'1.8.3'}
+WAZUH_AGENT_REPO_VERSION=${WAZUH_AGENT_REPO_VERSION:-'1.8.4'}
 if [ "${WAZUH_AGENT_REPO_VERSION}" = "main" ]; then
     WAZUH_AGENT_REPO_REF=${WAZUH_AGENT_REPO_REF:-"main"}
 else
@@ -60,7 +60,7 @@ LOG_LEVEL=${LOG_LEVEL:-"INFO"}
 APP_NAME=${APP_NAME:-"wazuh-cert-oauth2-client"}
 WOPS_VERSION=${WOPS_VERSION:-"0.4.3"}
 WAZUH_YARA_VERSION=${WAZUH_YARA_VERSION:-"0.4.2"}
-WAZUH_SURICATA_VERSION=${WAZUH_SURICATA_VERSION:-"0.2.2"}
+WAZUH_SURICATA_VERSION=${WAZUH_SURICATA_VERSION:-"0.2.3"}
 YARA_INSTALLATION_TYPE=${YARA_INSTALLATION_TYPE:-"desktop"}
 SURICATA_ENGINE="suricata"
 
@@ -410,9 +410,9 @@ download_and_verify_file "https://raw.githubusercontent.com/ADORSYS-GIS/wazuh-ag
 info_message "Version file downloaded successfully."
 
 # Step 12: Install GUI Installer
-info_message "Installing Wazuh Agent GUI Installer (v1.3.2)..."
+info_message "Installing Wazuh Agent GUI Installer (v1.3.3)..."
 # TODO: revisit this once the installer update feature is implemented
-if ! curl -s https://raw.githubusercontent.com/ADORSYS-GIS/wazuh-agent-installer/refs/tags/v1.3.2/install-scripts/ubuntu.sh | bash -s v1.3.2; then
+if ! curl -s https://raw.githubusercontent.com/ADORSYS-GIS/wazuh-agent-installer/refs/tags/v1.3.3/install-scripts/ubuntu.sh | bash -s v1.3.3; then
     warn_message "Failed to install GUI Installer. It may require manual installation."
 else
     success_message "Wazuh Agent GUI Installer installed successfully."

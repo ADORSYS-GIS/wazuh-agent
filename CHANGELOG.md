@@ -13,6 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * scope `release-assets` workflow permissions from `write-all` to `contents: write` ([#294](https://github.com/ADORSYS-GIS/wazuh-agent/issues/294))
 * define a constant for the repeated `scripts/linux/install.sh` literal and redirect error messages to stderr in `setup-server.sh` ([#294](https://github.com/ADORSYS-GIS/wazuh-agent/issues/294))
 
+## [1.8.4](https://github.com/ADORSYS-GIS/wazuh-agent/compare/v1.8.3...v1.8.4) (2026-12-02)
+
+### Bug Fixes
+
+* **macos:** repair a company root CA that is installed but not trusted ([#300](https://github.com/ADORSYS-GIS/wazuh-agent/pull/300))
+
+### Chores & Dependency Updates
+
+* bump framework version to `1.8.4` across all scripts, `version.txt`, and `versions.json`
+* bump `wazuh-suricata` version from `0.2.2` to `0.2.3` (adds copy-and-truncate Suricata log rotation, ADR-0004)
+* bump `wazuh-agent-installer` (GUI Installer) from `1.3.2` to `1.3.3`
+
 ## [1.8.3](https://github.com/ADORSYS-GIS/wazuh-agent/compare/v1.8.2...v1.8.3) (2026-11-12)
 
 ### Features
