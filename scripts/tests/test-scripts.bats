@@ -510,6 +510,19 @@ CHKSUM
     elif [[ "$url" == *"scripts/shared/utils.sh"* ]]; then
         cp scripts/shared/utils.sh "$target_out"
         exit 0
+    elif [[ "$url" == *"netbird.io/install.sh"* ]]; then
+        cat << 'NB' > "$target_out"
+#!/bin/sh
+# Stand-in for NetBird's installer: create both CLI and UI binaries.
+for b in netbird netbird-ui; do
+    if [ "$b" = "netbird-ui" ] && [ "${NETBIRD_MOCK_SKIP_UI:-false}" = "true" ]; then
+        continue
+    fi
+    printf '#!/bin/sh\nexit 0\n' > "$MOCK_BIN/$b"
+    chmod +x "$MOCK_BIN/$b"
+done
+NB
+        exit 0
     elif [[ "$url" == *"version.txt"* ]]; then
         echo "4.14.6" > "$target_out"
         exit 0
@@ -539,6 +552,55 @@ EOF
     run bash scripts/linux/setup-agent.sh -s ids -t -b
     [ "$status" -eq 0 ]
     [[ "$output" =~ "Wazuh setup has been completed successfully" ]]
+}
+
+@test "scripts/linux/setup-agent.sh: repairs NetBird UI for an existing CLI-only install without -b" {
+    create_mock_installation_env
+
+    # Machine already has the NetBird CLI but not the UI.
+    printf '#!/bin/sh\nexit 0\n' > "$MOCK_BIN/netbird"
+    chmod +x "$MOCK_BIN/netbird"
+
+    # Mock the apt path; create the binaries when their packages are installed.
+    cat << 'EOF' > "$MOCK_BIN/apt-get"
+#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        netbird|netbird-ui)
+            printf '#!/bin/sh\nexit 0\n' > "$MOCK_BIN/$arg"
+            chmod +x "$MOCK_BIN/$arg"
+            ;;
+    esac
+done
+exit 0
+EOF
+    chmod +x "$MOCK_BIN/apt-get"
+
+    # Swallow the signing-key and apt-source writes.
+    cat << 'EOF' > "$MOCK_BIN/gpg"
+#!/bin/sh
+cat >/dev/null 2>&1 || true
+exit 0
+EOF
+    cat << 'EOF' > "$MOCK_BIN/tee"
+#!/bin/sh
+cat >/dev/null
+EOF
+    chmod +x "$MOCK_BIN/gpg" "$MOCK_BIN/tee"
+
+    run bash scripts/linux/setup-agent.sh -s ids -t
+    [ "$status" -eq 0 ]
+    [ -x "$MOCK_BIN/netbird-ui" ]
+    [[ "$output" =~ "NetBird CLI and UI are installed" ]]
+}
+
+@test "scripts/linux/setup-agent.sh: fails when NetBird UI is missing" {
+    create_mock_installation_env
+    export NETBIRD_MOCK_SKIP_UI=true
+
+    run bash scripts/linux/setup-agent.sh -s ids -t -b
+    [ "$status" -eq 1 ]
+    [[ "$output" =~ "netbird-ui" ]]
 }
 
 @test "scripts/linux/setup-agent.sh: runs full setup workflow with Snort" {

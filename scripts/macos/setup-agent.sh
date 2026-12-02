@@ -384,19 +384,37 @@ else
     fi
 fi
 
+# Verify that both the NetBird CLI and macOS UI app are present. On macOS the
+# UI ships as an app bundle in /Applications (there is no netbird-ui command).
+verify_netbird_install() {
+    if ! command_exists netbird; then
+        error_exit "NetBird CLI installation failed: 'netbird' was not found."
+    fi
+    if [ ! -d "/Applications/NetBird UI.app" ]; then
+        error_exit "NetBird UI installation failed: /Applications/NetBird UI.app is missing."
+    fi
+    success_message "NetBird CLI and UI are installed."
+}
+
 # Step 9: Install NetBird client (if requested)
 if [ "$INSTALL_NETBIRD" = "TRUE" ]; then
     info_message "Installing NetBird client..."
-    if command_exists netbird; then
-        success_message "NetBird client is already installed."
+    if command_exists netbird && [ -d "/Applications/NetBird UI.app" ]; then
+        success_message "NetBird client and UI are already installed."
     else
+        if command_exists netbird; then
+            error_exit "NetBird CLI is present but /Applications/NetBird UI.app is missing. Remove NetBird and re-run with -b to install both."
+        fi
+        # The binary installer ships both the CLI and the signed NetBird UI app
+        # (/Applications/NetBird UI.app); keep SKIP_UI_APP=false so it is never
+        # omitted because of a stray environment variable.
         if ! download_file "https://pkgs.netbird.io/install.sh" "$TMP_FOLDER/netbird-install.sh" "NetBird install script"; then
             error_exit "Failed to download NetBird install script"
         fi
-        if ! env USE_BIN_INSTALL=true sh "$TMP_FOLDER/netbird-install.sh" < /dev/null; then
+        if ! env USE_BIN_INSTALL=true SKIP_UI_APP=false sh "$TMP_FOLDER/netbird-install.sh" < /dev/null; then
             error_exit "Failed to install NetBird client"
         fi
-        success_message "NetBird client installed successfully."
+        verify_netbird_install
     fi
 fi
 

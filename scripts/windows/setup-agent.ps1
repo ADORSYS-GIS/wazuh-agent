@@ -326,6 +326,8 @@ function Install-NetBirdAgent {
 
     InfoMessage "Installing NetBird client..."
     try {
+        # This URL serves the full Windows installer, which bundles the CLI and
+        # the GUI/tray application (unlike the CLI-only MSI).
         $installerUrl = "https://pkgs.netbird.io/windows/x64"
         $installerPath = "$env:TEMP\netbird-installer.exe"
         Invoke-WebRequest -Uri $installerUrl -OutFile $installerPath -UseBasicParsing -ErrorAction Stop

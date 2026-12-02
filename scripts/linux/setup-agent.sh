@@ -129,7 +129,8 @@ help_message() {
     echo -e "  ${YELLOW}-n${NORMAL}         Install ${BOLD}Snort${NORMAL} as the NIDS engine."
     echo -e "              (Cannot be used with -s)"
     echo -e "  ${YELLOW}-t${NORMAL}         Optionally install ${BOLD}Trivy${NORMAL} for vulnerability scanning."
-    echo -e "  ${YELLOW}-b${NORMAL}         Optionally install ${BOLD}NetBird${NORMAL} as the VPN/mesh-network client."
+    echo -e "  ${YELLOW}-b${NORMAL}         Optionally install ${BOLD}NetBird${NORMAL} (VPN/mesh-network client) with its desktop UI/tray."
+    echo "              An existing CLI-only NetBird install is repaired automatically."
     echo -e "  ${YELLOW}-h${NORMAL}         Display this help message and exit."
     echo ""
     echo -e "${BOLD}EXAMPLES:${NORMAL}"
@@ -230,6 +231,63 @@ uninstall_suricata() {
             error_exit "Failed to uninstall 'suricata'"
         fi
     fi
+}
+
+# Verify that both the NetBird CLI and the UI are available. NetBird is a
+# desktop client here, so a CLI-only install is a failure, not a warning.
+verify_netbird_install() {
+    if ! command_exists netbird || ! command_exists netbird-ui; then
+        error_exit "NetBird install is incomplete: both 'netbird' and 'netbird-ui' must be available."
+    fi
+    success_message "NetBird CLI and UI are installed."
+}
+
+# Start/register the daemon. Package post-install hooks differ by distro/version,
+# so this is best-effort and must never abort the whole setup.
+netbird_enable_service() {
+    maybe_sudo netbird service install >/dev/null 2>&1 || true
+    maybe_sudo netbird service start   >/dev/null 2>&1 || true
+}
+
+# Debian/Ubuntu: official APT repository. Both the CLI and the UI (desktop app
+# and tray icon) are required, so install them together with the GTK/WebKit
+# runtime dependencies and verify both afterwards.
+install_netbird_apt() {
+    info_message "Adding the official NetBird APT repository..."
+    maybe_sudo apt-get update
+    if ! maybe_sudo apt-get install -y ca-certificates curl gnupg; then
+        error_exit "Failed to install NetBird repository prerequisites"
+    fi
+
+    if ! curl -fsSL https://pkgs.netbird.io/debian/public.key \
+        | maybe_sudo gpg --dearmor --yes -o /usr/share/keyrings/netbird-archive-keyring.gpg; then
+        error_exit "Failed to add the NetBird APT signing key"
+    fi
+    echo 'deb [signed-by=/usr/share/keyrings/netbird-archive-keyring.gpg] https://pkgs.netbird.io/debian stable main' \
+        | maybe_sudo tee /etc/apt/sources.list.d/netbird.list >/dev/null
+    maybe_sudo apt-get update
+
+    info_message "Installing the NetBird CLI and UI (desktop app and tray icon)..."
+    if ! maybe_sudo apt-get install -y \
+        netbird netbird-ui libgtk-4-1 libwebkitgtk-6.0-4 xdg-utils; then
+        error_exit "Failed to install the NetBird CLI/UI packages"
+    fi
+
+    netbird_enable_service
+    verify_netbird_install
+}
+
+# Other distros: delegate to NetBird's own installer, but do NOT force
+# USE_BIN_INSTALL and keep the UI enabled so netbird-ui is installed too.
+install_netbird_upstream() {
+    if ! download_file "https://pkgs.netbird.io/install.sh" "$TMP_FOLDER/netbird-install.sh" "NetBird install script"; then
+        error_exit "Failed to download NetBird install script"
+    fi
+
+    if ! env SKIP_UI_APP=false sh "$TMP_FOLDER/netbird-install.sh" </dev/null; then
+        error_exit "Failed to install NetBird client"
+    fi
+    verify_netbird_install
 }
 
 # ==============================================================================
@@ -378,17 +436,21 @@ else
     fi
 fi
 
-# Step 9: Install NetBird client (if requested)
-if [ "$INSTALL_NETBIRD" = "TRUE" ]; then
+# Step 9: Install NetBird client (if requested), or repair an existing CLI-only
+# install so machines that already had NetBird receive the UI/tray as well.
+if [ "$INSTALL_NETBIRD" = "TRUE" ] || command_exists netbird; then
     info_message "Installing NetBird client..."
-    if command_exists netbird; then
-        success_message "NetBird client is already installed."
+    if command_exists netbird && command_exists netbird-ui; then
+        success_message "NetBird client and UI are already installed."
     else
-        if ! download_file "https://pkgs.netbird.io/install.sh" "$TMP_FOLDER/netbird-install.sh" "NetBird install script"; then
-            error_exit "Failed to download NetBird install script"
-        fi
-        if ! env USE_BIN_INSTALL=true sh "$TMP_FOLDER/netbird-install.sh" < /dev/null; then
-            error_exit "Failed to install NetBird client"
+        if command_exists apt-get; then
+            # Idempotent: installs or repairs both the CLI and the UI package.
+            install_netbird_apt
+        else
+            if command_exists netbird; then
+                error_exit "NetBird is installed but 'netbird-ui' is missing; install the NetBird UI for your distro."
+            fi
+            install_netbird_upstream
         fi
         success_message "NetBird client installed successfully."
     fi
