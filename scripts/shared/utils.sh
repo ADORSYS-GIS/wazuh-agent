@@ -287,6 +287,27 @@ configure_enrollment_group() {
     info_message "Enrollment group set to '$groups' in $conf"
 }
 
+# Set a key=value option idempotently in Wazuh's local_internal_options.conf.
+# Usage: set_local_internal_option <local_internal_options_path> <key> <value>
+set_local_internal_option() {
+    opts="$1"
+    key="$2"
+    value="$3"
+    escaped_key="$(printf '%s' "$key" | sed 's/\./\\./g')"
+
+    if maybe_sudo grep -q "^${escaped_key}=${value}$" "$opts" 2>/dev/null; then
+        info_message "${key} already set to ${value} in $opts"
+        return 0
+    fi
+
+    if maybe_sudo [ -f "$opts" ]; then
+        sed_inplace "/^${escaped_key}=/d" "$opts" || error_exit "Failed to update $opts"
+    fi
+
+    echo "${key}=${value}" | maybe_sudo tee -a "$opts" > /dev/null || error_exit "Failed to update $opts"
+    info_message "Enabled ${key}=${value} in $opts"
+}
+
 # Allow command rules in SCA policies received from the manager.
 # The manager ships company SCA policies (e.g. the adorsys disk encryption
 # baseline) to the agent's etc/shared folder; without this option Wazuh
@@ -294,17 +315,14 @@ configure_enrollment_group() {
 # commands on the endpoint, so the manager must be trusted.
 # Usage: enable_sca_remote_commands <local_internal_options_path>
 enable_sca_remote_commands() {
-    opts="$1"
+    set_local_internal_option "$1" "sca.remote_commands" "1"
+}
 
-    if maybe_sudo grep -q '^sca.remote_commands=1$' "$opts" 2>/dev/null; then
-        info_message "sca.remote_commands already enabled in $opts"
-        return 0
-    fi
-
-    if maybe_sudo [ -f "$opts" ]; then
-        sed_inplace '/^sca\.remote_commands=/d' "$opts" || error_exit "Failed to update $opts"
-    fi
-
-    echo "sca.remote_commands=1" | maybe_sudo tee -a "$opts" > /dev/null || error_exit "Failed to update $opts"
-    info_message "Enabled sca.remote_commands in $opts"
+# Allow remote commands in centralized agent.conf received from the manager.
+# Without this option wazuh-logcollector rejects <localfile> command and
+# full_command blocks from etc/shared/agent.conf. Note: this lets the manager
+# run logcollector commands on the endpoint, so the manager must be trusted.
+# Usage: enable_logcollector_remote_commands <local_internal_options_path>
+enable_logcollector_remote_commands() {
+    set_local_internal_option "$1" "logcollector.remote_commands" "1"
 }

@@ -3,7 +3,7 @@
 set -eu
 
 # Repository ref
-WAZUH_AGENT_REPO_VERSION=${WAZUH_AGENT_REPO_VERSION:-'1.8.3'}
+WAZUH_AGENT_REPO_VERSION=${WAZUH_AGENT_REPO_VERSION:-'1.8.4'}
 if [ "${WAZUH_AGENT_REPO_VERSION}" = "main" ]; then
     WAZUH_AGENT_REPO_REF=${WAZUH_AGENT_REPO_REF:-"main"}
 else
@@ -159,9 +159,10 @@ config() {
                 info_message "active-response logs already being monitored in $OSSEC_CONF_PATH"
             fi
 
-    # Enrollment group + SCA policies pushed from the manager
+    # Enrollment group + manager-pushed SCA policies and logcollector commands
     configure_enrollment_group "$OSSEC_CONF_PATH" "$WAZUH_AGENT_GROUP"
     enable_sca_remote_commands "$(dirname "$OSSEC_CONF_PATH")/local_internal_options.conf"
+    enable_logcollector_remote_commands "$(dirname "$OSSEC_CONF_PATH")/local_internal_options.conf"
 
     # Download logo
     if [ ! -d "$LOGO_PATH" ]; then

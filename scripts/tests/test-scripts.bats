@@ -868,3 +868,26 @@ XML
     [ "$status" -eq 0 ]
     [ "$(cat "$OPTS")" = "sca.remote_commands=1" ]
 }
+
+@test "scripts/shared/utils.sh: enable_logcollector_remote_commands sets option once" {
+    . scripts/shared/utils.sh
+    OPTS="$TEST_TMPDIR/local_internal_options.conf"
+    printf '# local options\nsca.remote_commands=0\nlogcollector.remote_commands=0\n' > "$OPTS"
+
+    run enable_logcollector_remote_commands "$OPTS"
+    [ "$status" -eq 0 ]
+    run enable_logcollector_remote_commands "$OPTS"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^logcollector.remote_commands=' "$OPTS")" -eq 1 ]
+    grep -q '^logcollector.remote_commands=1$' "$OPTS"
+    grep -q '^sca.remote_commands=0$' "$OPTS"
+}
+
+@test "scripts/shared/utils.sh: enable_logcollector_remote_commands creates missing file" {
+    . scripts/shared/utils.sh
+    OPTS="$TEST_TMPDIR/new_logcollector_local_internal_options.conf"
+
+    run enable_logcollector_remote_commands "$OPTS"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$OPTS")" = "logcollector.remote_commands=1" ]
+}
