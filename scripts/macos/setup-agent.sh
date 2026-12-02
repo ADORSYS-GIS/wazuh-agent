@@ -404,7 +404,7 @@ install_netbird_ui_macos() {
 
     version=$(netbird version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
     if [ -z "$version" ]; then
-        version=$(curl -fsSL https://api.github.com/repos/netbirdio/netbird/releases/latest \
+        version=$(curl -fsSL --proto '=https' --tlsv1.2 https://api.github.com/repos/netbirdio/netbird/releases/latest \
             | grep -oE '"tag_name": *"v?[0-9]+\.[0-9]+\.[0-9]+"' | head -n 1 \
             | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' || true)
     fi
@@ -443,6 +443,13 @@ install_netbird_ui_macos() {
     if [ -z "$app_src" ]; then
         rm -rf "$workdir"
         error_exit "Unexpected NetBird UI archive layout."
+    fi
+
+    # Verify the Apple code signature before replacing anything in /Applications
+    # (we are about to run mv as root).
+    if ! codesign --verify --deep --strict "$app_src"; then
+        rm -rf "$workdir"
+        error_exit "Code signature verification failed for the downloaded NetBird UI app."
     fi
 
     maybe_sudo rm -rf "/Applications/NetBird UI.app"

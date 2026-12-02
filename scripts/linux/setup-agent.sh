@@ -249,9 +249,23 @@ netbird_enable_service() {
     maybe_sudo netbird service start   >/dev/null 2>&1 || true
 }
 
+# Install just the netbird-ui package with the native package manager. Used on
+# non-apt distros and when repairing a CLI-only install.
+netbird_install_ui_pkg() {
+    if command_exists dnf; then
+        maybe_sudo dnf install -y netbird-ui
+    elif command_exists yum; then
+        maybe_sudo yum install -y netbird-ui
+    elif command_exists zypper; then
+        maybe_sudo zypper install -y netbird-ui
+    else
+        return 1
+    fi
+}
+
 # Debian/Ubuntu: official APT repository. Both the CLI and the UI (desktop app
-# and tray icon) are required, so install them together with the GTK/WebKit
-# runtime dependencies and verify both afterwards.
+# and tray icon) are required. netbird-ui declares its own GTK/WebKit
+# dependencies, so APT resolves them; fall back to the GTK3 build on older LTS.
 install_netbird_apt() {
     info_message "Adding the official NetBird APT repository..."
     maybe_sudo apt-get update
@@ -259,18 +273,29 @@ install_netbird_apt() {
         error_exit "Failed to install NetBird repository prerequisites"
     fi
 
-    if ! curl -fsSL https://pkgs.netbird.io/debian/public.key \
-        | maybe_sudo gpg --dearmor --yes -o /usr/share/keyrings/netbird-archive-keyring.gpg; then
+    # Download first (download_file enforces HTTPS/TLS and retries) so a failed
+    # download is not masked by the gpg side of a pipe.
+    if ! download_file "https://pkgs.netbird.io/debian/public.key" "$TMP_FOLDER/netbird.key" "NetBird APT signing key"; then
+        error_exit "Failed to download the NetBird APT signing key"
+    fi
+    if ! maybe_sudo gpg --dearmor --yes -o /usr/share/keyrings/netbird-archive-keyring.gpg < "$TMP_FOLDER/netbird.key"; then
         error_exit "Failed to add the NetBird APT signing key"
     fi
+    # A restrictive umask can leave the keyring unreadable by the unprivileged
+    # _apt user, which breaks `apt-get update`.
+    maybe_sudo chmod 644 /usr/share/keyrings/netbird-archive-keyring.gpg
+
     echo 'deb [signed-by=/usr/share/keyrings/netbird-archive-keyring.gpg] https://pkgs.netbird.io/debian stable main' \
         | maybe_sudo tee /etc/apt/sources.list.d/netbird.list >/dev/null
+    maybe_sudo chmod 644 /etc/apt/sources.list.d/netbird.list
     maybe_sudo apt-get update
 
     info_message "Installing the NetBird CLI and UI (desktop app and tray icon)..."
-    if ! maybe_sudo apt-get install -y \
-        netbird netbird-ui libgtk-4-1 libwebkitgtk-6.0-4 xdg-utils; then
-        error_exit "Failed to install the NetBird CLI/UI packages"
+    if ! maybe_sudo apt-get install -y netbird netbird-ui; then
+        info_message "netbird-ui (GTK4) is unavailable on this release; falling back to netbird-ui-gtk3..."
+        if ! maybe_sudo apt-get install -y netbird netbird-ui-gtk3; then
+            error_exit "Failed to install the NetBird CLI/UI packages"
+        fi
     fi
 
     netbird_enable_service
@@ -284,8 +309,17 @@ install_netbird_upstream() {
         error_exit "Failed to download NetBird install script"
     fi
 
-    if ! env SKIP_UI_APP=false sh "$TMP_FOLDER/netbird-install.sh" </dev/null; then
+    # Upstream forces SKIP_UI_APP=true when XDG_CURRENT_DESKTOP is empty (which
+    # happens under sudo), even if SKIP_UI_APP=false was passed. Provide a
+    # desktop hint so the UI is actually installed.
+    if ! env SKIP_UI_APP=false XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-GNOME}" \
+        sh "$TMP_FOLDER/netbird-install.sh" </dev/null; then
         error_exit "Failed to install NetBird client"
+    fi
+
+    if ! command_exists netbird-ui; then
+        info_message "NetBird UI missing after the upstream install; installing it with the system package manager..."
+        netbird_install_ui_pkg || true
     fi
     verify_netbird_install
 }
@@ -446,10 +480,19 @@ if [ "$INSTALL_NETBIRD" = "TRUE" ] || command_exists netbird; then
         if command_exists apt-get; then
             # Idempotent: installs or repairs both the CLI and the UI package.
             install_netbird_apt
-        else
-            if command_exists netbird; then
-                error_exit "NetBird is installed but 'netbird-ui' is missing; install the NetBird UI for your distro."
+        elif command_exists netbird; then
+            # CLI-only install on a non-apt host: try to add/repair the UI.
+            # Only fail the whole setup when NetBird was explicitly requested.
+            if ! netbird_install_ui_pkg; then
+                if [ "$INSTALL_NETBIRD" = "TRUE" ]; then
+                    error_exit "NetBird is installed but 'netbird-ui' is missing and could not be installed automatically."
+                fi
+                warn_message "NetBird UI is missing and could not be installed automatically; the CLI remains usable."
             fi
+            if command_exists netbird-ui; then
+                verify_netbird_install
+            fi
+        else
             install_netbird_upstream
         fi
         success_message "NetBird client installed successfully."
