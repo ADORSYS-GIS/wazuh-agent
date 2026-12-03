@@ -510,6 +510,19 @@ CHKSUM
     elif [[ "$url" == *"scripts/shared/utils.sh"* ]]; then
         cp scripts/shared/utils.sh "$target_out"
         exit 0
+    elif [[ "$url" == *"netbird.io/install.sh"* ]]; then
+        cat << 'NB' > "$target_out"
+#!/bin/sh
+# Stand-in for NetBird's installer: create both CLI and UI binaries.
+for b in netbird netbird-ui; do
+    if [ "$b" = "netbird-ui" ] && [ "${NETBIRD_MOCK_SKIP_UI:-false}" = "true" ]; then
+        continue
+    fi
+    printf '#!/bin/sh\nexit 0\n' > "$MOCK_BIN/$b"
+    chmod +x "$MOCK_BIN/$b"
+done
+NB
+        exit 0
     elif [[ "$url" == *"version.txt"* ]]; then
         echo "4.14.6" > "$target_out"
         exit 0
@@ -539,6 +552,64 @@ EOF
     run bash scripts/linux/setup-agent.sh -s ids -t -b
     [ "$status" -eq 0 ]
     [[ "$output" =~ "Wazuh setup has been completed successfully" ]]
+}
+
+@test "scripts/linux/setup-agent.sh: repairs NetBird UI for an existing CLI-only install without -b" {
+    create_mock_installation_env
+
+    # Machine already has the NetBird CLI but not the UI.
+    printf '#!/bin/sh\nexit 0\n' > "$MOCK_BIN/netbird"
+    chmod +x "$MOCK_BIN/netbird"
+
+    # Mock the apt path; create the binaries when their packages are installed.
+    cat << 'EOF' > "$MOCK_BIN/apt-get"
+#!/bin/sh
+for arg in "$@"; do
+    case "$arg" in
+        netbird|netbird-ui)
+            printf '#!/bin/sh\nexit 0\n' > "$MOCK_BIN/$arg"
+            chmod +x "$MOCK_BIN/$arg"
+            ;;
+    esac
+done
+exit 0
+EOF
+    chmod +x "$MOCK_BIN/apt-get"
+
+    # Swallow the signing-key and apt-source writes.
+    cat << 'EOF' > "$MOCK_BIN/gpg"
+#!/bin/sh
+cat >/dev/null 2>&1 || true
+exit 0
+EOF
+    cat << 'EOF' > "$MOCK_BIN/tee"
+#!/bin/sh
+cat >/dev/null
+EOF
+    cat << 'EOF' > "$MOCK_BIN/chmod"
+#!/bin/sh
+for a in "$@"; do
+    case "$a" in
+        /usr/share/keyrings/netbird-archive-keyring.gpg|/etc/apt/sources.list.d/netbird.list) exit 0 ;;
+    esac
+done
+exec /bin/chmod "$@"
+EOF
+    chmod +x "$MOCK_BIN/gpg" "$MOCK_BIN/tee" "$MOCK_BIN/chmod"
+
+    run bash scripts/linux/setup-agent.sh -s ids -t
+    [ "$status" -eq 0 ]
+    [ -x "$MOCK_BIN/netbird-ui" ]
+    [[ "$output" =~ "NetBird CLI and UI are installed" ]]
+}
+
+@test "scripts/linux/setup-agent.sh: fails when NetBird UI is missing" {
+    create_mock_installation_env
+    export NETBIRD_MOCK_SKIP_UI=true
+
+    run bash scripts/linux/setup-agent.sh -s ids -t -b
+    [ "$status" -eq 1 ]
+    [[ "$output" =~ "netbird-ui" ]]
 }
 
 @test "scripts/linux/setup-agent.sh: runs full setup workflow with Snort" {
@@ -805,4 +876,128 @@ XML
     run enable_sca_remote_commands "$OPTS"
     [ "$status" -eq 0 ]
     [ "$(cat "$OPTS")" = "sca.remote_commands=1" ]
+}
+
+@test "scripts/shared/utils.sh: enable_logcollector_remote_commands sets option once" {
+    . scripts/shared/utils.sh
+    OPTS="$TEST_TMPDIR/local_internal_options.conf"
+    printf '# local options\nsca.remote_commands=0\nlogcollector.remote_commands=0\n' > "$OPTS"
+
+    run enable_logcollector_remote_commands "$OPTS"
+    [ "$status" -eq 0 ]
+    run enable_logcollector_remote_commands "$OPTS"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^logcollector.remote_commands=' "$OPTS")" -eq 1 ]
+    grep -q '^logcollector.remote_commands=1$' "$OPTS"
+    grep -q '^sca.remote_commands=0$' "$OPTS"
+}
+
+@test "scripts/shared/utils.sh: enable_logcollector_remote_commands creates missing file" {
+    . scripts/shared/utils.sh
+    OPTS="$TEST_TMPDIR/new_logcollector_local_internal_options.conf"
+
+    run enable_logcollector_remote_commands "$OPTS"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$OPTS")" = "logcollector.remote_commands=1" ]
+}
+
+# Helpers for isolated macOS NetBird UI tests: extract install_netbird_ui_macos
+# and mock every external command it uses so nothing touches the real system.
+setup_macos_netbird_ui_test() {
+    . scripts/shared/utils.sh
+
+    NB_BIN="$TEST_TMPDIR/netbirdbin"
+    mkdir -p "$NB_BIN"
+
+    cat > "$NB_BIN/netbird" <<'EOF'
+#!/bin/sh
+echo "0.84.1"
+EOF
+
+    cat > "$NB_BIN/uname" <<'EOF'
+#!/bin/sh
+if [ "$1" = "-m" ]; then echo "arm64"; else /usr/bin/uname "$@"; fi
+EOF
+
+    cat > "$NB_BIN/curl" <<'EOF'
+#!/bin/sh
+dest=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) dest="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+if [ -n "$dest" ]; then
+    echo "fake-zip" > "$dest"
+else
+    echo '{"tag_name":"v0.84.1"}'
+fi
+exit 0
+EOF
+
+    cat > "$NB_BIN/unzip" <<'EOF'
+#!/bin/sh
+dest=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -d) dest="$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+mkdir -p "$dest/netbird_ui_darwin_arm64/Contents"
+echo fake > "$dest/netbird_ui_darwin_arm64/Contents/Info.plist"
+exit 0
+EOF
+
+    cat > "$NB_BIN/codesign" <<'EOF'
+#!/bin/sh
+exit "${CODESIGN_EXIT:-0}"
+EOF
+
+    cat > "$NB_BIN/mv" <<'EOF'
+#!/bin/sh
+dest=""
+for a in "$@"; do dest="$a"; done
+case "$dest" in
+    "/Applications/NetBird UI.app")
+        mkdir -p "$TEST_TMPDIR/fake_applications/NetBird UI.app"
+        echo installed > "$TEST_TMPDIR/fake_applications/NetBird UI.app/marker"
+        exit 0
+        ;;
+esac
+exec /bin/mv "$@"
+EOF
+
+    cat > "$NB_BIN/rm" <<'EOF'
+#!/bin/sh
+for a in "$@"; do
+    [ "$a" = "/Applications/NetBird UI.app" ] && exit 0
+done
+exec /bin/rm "$@"
+EOF
+
+    chmod +x "$NB_BIN/"*
+    export PATH="$NB_BIN:$PATH"
+
+    eval "$(sed -n '/^install_netbird_ui_macos()/,/^}/p' scripts/macos/setup-agent.sh)"
+}
+
+@test "scripts/macos/setup-agent.sh: install_netbird_ui_macos installs the verified app" {
+    setup_macos_netbird_ui_test
+
+    run install_netbird_ui_macos
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ "NetBird UI app installed." ]]
+    [ -f "$TEST_TMPDIR/fake_applications/NetBird UI.app/marker" ]
+}
+
+@test "scripts/macos/setup-agent.sh: install_netbird_ui_macos rejects a bad code signature" {
+    setup_macos_netbird_ui_test
+    export CODESIGN_EXIT=1
+
+    run install_netbird_ui_macos
+    [ "$status" -ne 0 ]
+    [[ "$output" =~ "Code signature verification failed" ]]
+    [ ! -e "$TEST_TMPDIR/fake_applications/NetBird UI.app/marker" ]
 }
