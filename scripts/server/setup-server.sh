@@ -14,7 +14,7 @@ OSSEC_CONF_PATH="/var/ossec/etc/ossec.conf"
 WAZUH_MANAGER=${WAZUH_MANAGER:-'wazuh.example.com'}
 WAZUH_AGENT_VERSION=${WAZUH_AGENT_VERSION:-'4.14.6-1'}
 WAZUH_AGENT_REPO_VERSION=${WAZUH_AGENT_REPO_VERSION:-'1.8.4'}
-WOPS_VERSION=${WOPS_VERSION:-'0.4.3'}
+WOPS_VERSION=${WOPS_VERSION:-'0.5.1'}
 APP_NAME=${APP_NAME:-'wazuh-cert-oauth2-client'}
 WAZUH_SURICATA_VERSION=${WAZUH_SURICATA_VERSION:-'0.2.3'}
 WAZUH_YARA_VERSION=${WAZUH_YARA_VERSION:-'0.4.2'}
@@ -76,7 +76,7 @@ while getopts ":hcsytb" opt; do
        echo "  WAZUH_AGENT_VERSION        Wazuh agent version (default: 4.14.6-1)"
        echo "  WAZUH_AGENT_REPO_VERSION   Repository tag for agent scripts (default: 1.8.4)"
        echo "  WAZUH_AGENT_REPO_REF       Full repository reference (default: refs/tags/v\${WAZUH_AGENT_REPO_VERSION})"
-       echo "  WOPS_VERSION               cert-oauth2 client version (default: 0.4.3)"
+       echo "  WOPS_VERSION               cert-oauth2 client version (default: 0.5.1)"
        echo "  WAZUH_CERT_OAUTH2_REPO_REF cert-oauth2 repository reference (default: refs/tags/v\${WOPS_VERSION})"
        echo "  WAZUH_SURICATA_VERSION     Suricata version (default: 0.2.3)"
        echo "  WAZUH_SURICATA_REPO_REF    Suricata repository reference (default: refs/tags/v\${WAZUH_SURICATA_VERSION})"

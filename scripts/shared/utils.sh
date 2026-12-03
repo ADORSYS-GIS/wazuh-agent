@@ -245,7 +245,10 @@ configure_enrollment_group() {
 
     [ -n "$groups" ] || return 0
 
-    if maybe_sudo grep -q "<groups>$groups</groups>" "$conf"; then
+    has_agent=no
+    maybe_sudo grep -qE '^[[:space:]]*<agent_name>.*</agent_name>' "$conf" && has_agent=yes
+
+    if maybe_sudo grep -q "<groups>$groups</groups>" "$conf" && [ "$has_agent" = "yes" ]; then
         info_message "Enrollment group already set to '$groups' in $conf"
         return 0
     fi
@@ -254,9 +257,17 @@ configure_enrollment_group() {
     maybe_sudo grep -q "<enrollment>" "$conf" && has_enrollment=yes
 
     tmp_conf=$(mktemp)
-    maybe_sudo cat "$conf" | awk -v g="$groups" -v has="$has_enrollment" '
+    maybe_sudo cat "$conf" | awk -v g="$groups" -v has="$has_enrollment" -v has_agent="$has_agent" '
         # Existing <enrollment>: drop any previous <groups>, add ours first.
-        /<enrollment>/ { in_e = 1; print; print "      <groups>" g "</groups>"; next }
+        # Add the <agent_name> anchor if missing so the cert-oauth2 client can
+        # write the OAuth2-derived name.
+        /<enrollment>/ {
+            in_e = 1
+            print
+            if (has_agent == "no") print "      <agent_name></agent_name>"
+            print "      <groups>" g "</groups>"
+            next
+        }
         /<\/enrollment>/ { in_e = 0 }
         in_e && /<groups>/ { next }
         { print }
