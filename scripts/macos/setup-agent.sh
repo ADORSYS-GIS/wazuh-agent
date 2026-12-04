@@ -61,7 +61,7 @@ fi
 # ==============================================================================
 LOG_LEVEL=${LOG_LEVEL:-"INFO"}
 APP_NAME=${APP_NAME:-"wazuh-cert-oauth2-client"}
-WOPS_VERSION=${WOPS_VERSION:-"0.4.3"}
+WOPS_VERSION=${WOPS_VERSION:-"0.5.1"}
 WAZUH_YARA_VERSION=${WAZUH_YARA_VERSION:-"0.4.2"}
 WAZUH_SURICATA_VERSION=${WAZUH_SURICATA_VERSION:-"0.2.3"}
 SURICATA_ENGINE="suricata"
