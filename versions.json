@@ -3,7 +3,7 @@
   "name": "wazuh-agent",
   "description": "Wazuh Agent deployment framework version compatibility matrix",
   "framework": {
-    "version": "1.8.4",
+    "version": "1.9.0",
     "release_date": "2026-12-02",
     "min_supported": "1.4.0",
     "prerelease_version": "1.9.0-rc.4"
