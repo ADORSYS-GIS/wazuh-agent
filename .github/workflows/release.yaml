@@ -27,7 +27,7 @@ env:
   WAZUH_SURICATA_REPO_REF: refs/tags/v0.2.3
   WAZUH_SNORT_REPO_REF: main
   WAZUH_TRIVY_REPO_REF: main
-  WAZUH_CERT_OAUTH2_REPO_REF: refs/tags/v0.4.3
+  WAZUH_CERT_OAUTH2_REPO_REF: refs/tags/v0.5.1
   YARA_INSTALLATION_TYPE: server
 
 concurrency:

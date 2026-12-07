@@ -54,7 +54,7 @@ fi
 # Default Configuration
 # ==============================================================================
 LOG_LEVEL=${LOG_LEVEL:-"INFO"}
-WOPS_VERSION=${WOPS_VERSION:-"0.4.3"}
+WOPS_VERSION=${WOPS_VERSION:-"0.5.1"}
 WAZUH_YARA_VERSION=${WAZUH_YARA_VERSION:-"0.4.2"}
 WAZUH_SURICATA_VERSION=${WAZUH_SURICATA_VERSION:-"0.2.3"}
 WAZUH_AGENT_STATUS_VERSION=${WAZUH_AGENT_STATUS_VERSION:-"0.5.7"}

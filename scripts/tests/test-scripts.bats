@@ -832,6 +832,30 @@ XML
     [ "$(grep -c '<enrollment>' "$CONF")" -eq 1 ]
 }
 
+@test "scripts/shared/utils.sh: configure_enrollment_group adds the agent_name anchor to an existing enrollment block" {
+    . scripts/shared/utils.sh
+    CONF="$TEST_TMPDIR/ossec.conf"
+    cat > "$CONF" << 'XML'
+<ossec_config>
+  <client>
+    <server>
+      <address>wazuh.example.com</address>
+    </server>
+    <enrollment>
+      <groups>default</groups>
+      <agent_certificate_path>etc/sslagent.cert</agent_certificate_path>
+    </enrollment>
+  </client>
+</ossec_config>
+XML
+
+    run configure_enrollment_group "$CONF" "default,linux"
+    [ "$status" -eq 0 ]
+    grep -q "<agent_name></agent_name>" "$CONF"
+    grep -q "<groups>default,linux</groups>" "$CONF"
+    [ "$(grep -c '<enrollment>' "$CONF")" -eq 1 ]
+}
+
 @test "scripts/shared/utils.sh: configure_enrollment_group is idempotent" {
     . scripts/shared/utils.sh
     CONF="$TEST_TMPDIR/ossec.conf"

@@ -97,6 +97,20 @@ function Install-Agent {
     try {
         [xml]$configXml = Get-Content -Path $OSSEC_CONF_PATH
         $configXml.ossec_config.client.server.address = $WAZUH_MANAGER
+
+        # The MSI creates the <enrollment> block (with <groups>) when
+        # WAZUH_AGENT_GROUP is passed, but it does not add <agent_name>. The
+        # wazuh-cert-oauth2 client later writes the OAuth2-derived name into
+        # that element; without it the agent enrols with its hostname. Mirrors
+        # configure_enrollment_group in scripts/shared/utils.sh.
+        $enrollmentNode = $configXml.ossec_config.client.enrollment
+        if ($enrollmentNode -and -not $enrollmentNode.SelectSingleNode("agent_name")) {
+            $agentNameNode = $configXml.CreateElement("agent_name")
+            $agentNameNode.InnerText = ""
+            [void]$enrollmentNode.AppendChild($agentNameNode)
+            InfoMessage "Added <agent_name> placeholder to the enrollment block."
+        }
+
         $configXml.Save($OSSEC_CONF_PATH)
         InfoMessage "Manager address updated successfully in ossec.conf."
     } catch {
